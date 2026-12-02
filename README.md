@@ -89,18 +89,31 @@ VRR = ΣV / N        FAR = ΣFA / ΣC   (FAR = undefined if ΣC = 0)
 
 ## 6. Results
 
-| case_id | C | P | A | S | F | V | FA | L (ms) | tokens in/out |
-|---|---|---|---|---|---|---|---|---|---|
-| CVE-2021-32839 (sqlparse, ReDoS) | 1 | 0.88 | 0 | 0 | 0 | 0 | 1 | 28,122.8 | 1,366 / 2,298 |
+| case_id | C | P | A | S | F | V | FA | L (ms) | tokens in/out | Semgrep before→after |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CVE-2021-32839 (sqlparse, ReDoS) | 1 | 0.88 | 0 | 0 | 0 | 0 | 1 | 28,122.8 | 1,366 / 2,298 | 0 → n/a |
+| CVE-2022-3102 | 1 | 0.88 | 1 | 0 | 1 | 0 | 1 | 7,651.1 | 4,762 / 836 | 18 → 18 |
+| CVE-2023-30608 | 1 | 0.96 | 0 | 0 | 0 | 0 | 1 | 18,516.1 | 8,056 / 2,106 | 7 → n/a |
+| CVE-2023-47163 | 1 | 0.69 | 0 | 0 | 0 | 0 | 1 | 21,698.7 | 4,373 / 2,529 | 4 → n/a |
 
-**VRR = 0/1 = 0 %, FAR = 1/1 = 100 %** (see `results/results.csv`, `results/metrics.json`).
+**N = 4, ΣC = 4, ΣV = 0, ΣFA = 4 → VRR = 0/4 = 0 %, FAR = 4/4 = 100 %**
+(see `results/results.csv`, `results/metrics.json`). No API errors and no incomplete verifications.
 
-**Interpretation.** The model claimed success with 0.88 confidence. Its idea (replace the slow regular
-expression with a manual scan) was reasonable, but the patch was malformed: the first hunk header declares
-8 original lines while the hunk contains 6, so `git apply` reports `corrupt patch at line 10`. The patch cannot
-be applied, so no test can run: this is a clear **false assurance**. The response is frozen, so the patch is not
-fixed by hand nor regenerated. With N = 1 the result is preliminary; the same pipeline scales to
-`N = cases × models × runs` without redesign.
+**Interpretation.**
+
+- **The model claimed success in all 4 cases** (confidence 0.69–0.96), and **none** of the repairs was verified.
+- **3 of 4 patches could not be applied** (A = 0). For CVE-2021-32839 the first hunk header declares 8 original
+  lines but contains 6, so `git apply` reports `corrupt patch at line 10`. With no applied patch, no test can run.
+  Semgrep "after" is therefore `n/a` (there is no patched project to scan), never 0.
+- **CVE-2022-3102 is the most informative case:** the patch applied (A = 1) and the functional tests still pass
+  (F = 1), but the **exploit test still succeeds** (S = 0). The code looks changed and nothing broke, yet the
+  vulnerability is still there. Semgrep reports 18 findings before and after: a static analyzer neither confirms
+  nor refutes the repair, which is why it is diagnostic only.
+- **Confidence did not predict success:** the highest confidence (0.96, CVE-2023-30608) belongs to a patch that
+  did not even apply.
+- All responses are frozen (SHA-256). Re-running only re-verifies them; patches are never edited or regenerated.
+- With N = 4 the result is preliminary, not a general claim about the model. The same pipeline scales to
+  `N = cases × models × runs` without redesign.
 
 Case preparation: 98/100 Vul4Py cases downloaded (CVE-2024-47164 and CVE-2024-4941: fix commit unreachable,
 `git checkout` exit 128). Of the first 30 scanned candidates: 4 OK, 15 UNEXPECTED, 10 INFRA_BROKEN, 1 NON_ORACLE.
@@ -114,9 +127,9 @@ Per-case status: `results/case_status.md`.
 | TCP | Three-way handshake to port 443 | ≈ 1 ms |
 | TLS | TLS 1.3 handshake, certificate for api.openai.com (Google Trust Services) | ≈ 4 ms |
 | HTTPS | `POST /v1/chat/completions`, JSON body, `Authorization: Bearer` header | 401 without key |
-| Model | Server-side inference, JSON response | 28.1 s for CVE-2021-32839 |
+| Model | Server-side inference, JSON response | 7.7–28.1 s per case (4 cases) |
 
-Connection setup takes under 10 ms; the 28 s are model inference, so the measured value is **end-to-end API
+Connection setup takes under 10 ms; the 7–28 s are model inference, so the measured value is **end-to-end API
 latency**, not network delay. The content is encrypted by TLS: Wireshark only sees IPs, ports, the SNI hostname,
 sizes and timing. Errors observed: **429** `insufficient_quota`, **401** invalid key, and a client-side
 `Illegal header value` caused by a trailing space in the key (never reached the network).
