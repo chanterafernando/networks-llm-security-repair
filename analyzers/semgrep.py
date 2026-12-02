@@ -14,7 +14,7 @@ from typing import Optional
 
 from models import AnalyzerResult
 
-EXCLUDES = [".venv", "venv", "backported_support", "backported_tests", ".git", "build", "dist"]
+EXCLUDES = [".venv", "venv", "backported_support", "backported_tests", ".git", "build", "dist", "*.egg-info"]
 
 
 class SemgrepAnalyzer:
@@ -26,7 +26,9 @@ class SemgrepAnalyzer:
         self.timeout_s = timeout_s
 
     def _count(self, target: Path, out_json: Path) -> Optional[int]:
-        cmd = ["semgrep", f"--config={self.config}", "--json", "--quiet", "--jobs", "1"]
+        # --no-git-ignore: the candidate copy lives inside vul4py/runs/, which Vul4Py's .gitignore
+        # excludes; without it Semgrep would silently scan zero files.
+        cmd = ["semgrep", f"--config={self.config}", "--json", "--quiet", "--jobs", "1", "--no-git-ignore"]
         for e in EXCLUDES:
             cmd += ["--exclude", e]
         cmd.append(str(target))
@@ -37,9 +39,12 @@ class SemgrepAnalyzer:
             return None
         out_json.write_text(cp.stdout or json.dumps({"error": cp.stderr[-2000:]}), encoding="utf-8")
         try:
-            return len(json.loads(cp.stdout)["results"])
+            data = json.loads(cp.stdout)
         except Exception:
             return None
+        if not data.get("paths", {}).get("scanned"):
+            return None          # nothing was scanned: report "unknown", never a misleading 0
+        return len(data["results"])
 
     def run(self, original_dir: Path, candidate_dir: Optional[Path], case_id: str = "case") -> AnalyzerResult:
         if not shutil.which("semgrep"):
