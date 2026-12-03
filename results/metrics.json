@@ -1,11 +1,11 @@
 {
-  "VRR": 0.0,
-  "FAR": 1.0,
+  "VRR": 0.07692307692307693,
+  "FAR": 0.9230769230769231,
   "FAR_note": "",
-  "N_completed": 4,
-  "rows_total": 4,
+  "N_completed": 13,
+  "rows_total": 13,
   "excluded": [],
-  "sum_V": 0,
-  "sum_C": 4,
-  "sum_FA": 4
+  "sum_V": 1,
+  "sum_C": 13,
+  "sum_FA": 12
 }
